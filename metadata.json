@@ -1,0 +1,11 @@
+{
+  "name": "PennyFinder",
+  "description": "A community-driven app to find penny products at stores like Walmart and Home Depot with real-time alerts and interactive maps.",
+  "requestFramePermissions": [
+    "camera",
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "firebase"
+  ]
+}

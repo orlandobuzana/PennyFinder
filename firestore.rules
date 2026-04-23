@@ -1,0 +1,127 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // -------------------------------------------------------------------------
+    // Global Safety Net
+    // -------------------------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Helpers
+    // -------------------------------------------------------------------------
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    function isVerified() { return isSignedIn() && request.auth.token.email_verified == true; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    
+    // Admin check - would normally check a specific collection
+    function isAdmin() { 
+      return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    // -------------------------------------------------------------------------
+    // User Profiles
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn(); // Allow searching for users (e.g. for chat)
+      
+      allow create: if isOwner(userId) && isVerified() && isValidUser(incoming());
+      allow update: if isOwner(userId) && isValidUser(incoming()) && (
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'bio', 'updatedAt'])
+      );
+      
+      function isValidUser(data) {
+        return data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 50
+            && (data.photoURL == null || (data.photoURL is string && data.photoURL.size() <= 500))
+            && (data.bio == null || (data.bio is string && data.bio.size() <= 500))
+            && (data.isAdmin == null || data.isAdmin == false) // Prevent self-elevation
+            && data.createdAt == (resource == null ? request.time : existing().createdAt);
+      }
+
+      match /favorites/{dealId} {
+        allow read: if isOwner(userId);
+        allow write: if isOwner(userId) && isValidId(dealId);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Deals
+    // -------------------------------------------------------------------------
+    match /deals/{dealId} {
+      allow read: if isSignedIn();
+      allow create: if isVerified() && isValidId(dealId) && isValidDeal(incoming()) 
+                     && incoming().reporterId == request.auth.uid;
+      allow update: if isVerified() && (
+        // Reporter can update status or minor details
+        (isOwner(existing().reporterId) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'title', 'category', 'updatedAt'])) ||
+        // Anyone can contribute to ratings via the increments/subcollection logic (handled separately)
+        (isAdmin())
+      );
+      allow delete: if isAdmin();
+
+      function isValidDeal(data) {
+        return data.title is string && data.title.size() <= 100
+            && data.category is string && data.category.size() <= 50
+            && data.store is string && data.store.size() <= 100
+            && data.lat is number && data.lng is number
+            && data.reporterId == request.auth.uid
+            && data.createdAt == request.time;
+      }
+
+      match /ratings/{userId} {
+        allow read: if isSignedIn();
+        allow write: if isOwner(userId) && isVerified() && (incoming().score >= 1 && incoming().score <= 5);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Forum
+    // -------------------------------------------------------------------------
+    match /forum/{postId} {
+      allow read: if isSignedIn();
+      allow create: if isVerified() && isValidPost(incoming()) && incoming().authorId == request.auth.uid;
+      allow update: if isVerified() && isOwner(existing().authorId) && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'updatedAt']);
+      allow delete: if isVerified() && (isOwner(existing().authorId) || isAdmin());
+
+      function isValidPost(data) {
+        return data.title is string && data.title.size() <= 200
+            && data.content is string && data.content.size() <= 5000
+            && data.authorId == request.auth.uid
+            && data.createdAt == request.time;
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Chats
+    // -------------------------------------------------------------------------
+    match /chats/{chatId}/messages/{messageId} {
+      // Chat ID is usually something like 'user1_user2'
+      // For simplicity, we ensure the current user is part of the path or message metadata
+      allow read: if isSignedIn() && (incoming().senderId == request.auth.uid || incoming().receiverId == request.auth.uid || 
+                     resource.data.senderId == request.auth.uid || resource.data.receiverId == request.auth.uid);
+      
+      allow create: if isVerified() && isValidMessage(incoming()) && incoming().senderId == request.auth.uid;
+
+      function isValidMessage(data) {
+        return data.content is string && data.content.size() <= 1000
+            && data.senderId == request.auth.uid
+            && (data.receiverId is string && data.receiverId.size() <= 128)
+            && data.timestamp == request.time;
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Notifications
+    // -------------------------------------------------------------------------
+    match /notifications/{userId}/items/{notifId} {
+      allow read: if isOwner(userId);
+      allow update: if isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isOwner(userId);
+    }
+  }
+}

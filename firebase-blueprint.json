@@ -1,0 +1,100 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "User profile and statistics",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "bio": { "type": "string" },
+        "points": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "isAdmin": { "type": "boolean" }
+      },
+      "required": ["displayName", "createdAt"]
+    },
+    "Deal": {
+      "title": "Penny Deal",
+      "description": "A submitted penny product deal",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "upc": { "type": "string" },
+        "store": { "type": "string" },
+        "storeAddress": { "type": "string" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "originalPrice": { "type": "number" },
+        "reporterId": { "type": "string" },
+        "reporterName": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "expired", "verified"] },
+        "rating": { "type": "number" },
+        "numRatings": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "store", "lat", "lng", "reporterId", "createdAt"]
+    },
+    "ForumPost": {
+      "title": "Forum Post",
+      "description": "A community discussion post",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "category": { "type": "string" },
+        "likes": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "title", "content", "createdAt"]
+    },
+    "ChatMessage": {
+      "title": "Chat Message",
+      "description": "A real-time message between users",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "receiverId": { "type": "string" },
+        "content": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "receiverId", "content", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Core user profiles"
+    },
+    "/users/{userId}/favorites/{dealId}": {
+      "schema": { "type": "object", "properties": { "addedAt": { "type": "string", "format": "date-time" } } },
+      "description": "Deals favorited by the user"
+    },
+    "/deals/{dealId}": {
+      "schema": "Deal",
+      "description": "Global collection of penny deals"
+    },
+    "/deals/{dealId}/ratings/{userId}": {
+      "schema": { "type": "object", "properties": { "score": { "type": "integer" }, "timestamp": { "type": "string", "format": "date-time" } } },
+      "description": "Ratings provided by users for a specific deal"
+    },
+    "/forum/{postId}": {
+      "schema": "ForumPost",
+      "description": "Community forum posts"
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": "ChatMessage",
+      "description": "Conversation messages"
+    },
+    "/notifications/{userId}/items/{notifId}": {
+      "schema": { "type": "object", "properties": { "title": { "type": "string" }, "body": { "type": "string" }, "read": { "type": "boolean" }, "createdAt": { "type": "string", "format": "date-time" } } },
+      "description": "In-app notifications for users"
+    }
+  }
+}
